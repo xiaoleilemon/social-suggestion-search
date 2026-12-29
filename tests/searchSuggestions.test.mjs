@@ -424,3 +424,25 @@ test('目标字段仍在读取时点击执行会等待加载完成再写入', as
     await host.close();
   }
 });
+
+test('百度与百度贴吧独立选择，按原顺序逐行写入联想词', async () => {
+  const host = await loadModules(['/src/components/SearchSuggestions.vue'], 'development', { mockAxios: true });
+  try {
+    const view = setupReadyView(host.modules[0].default);
+    const option = view.PLATFORM_OPTIONS.find(item => item.label === '百度');
+    assert.equal(option.value, 'baidu');
+    assert.equal(view.PLATFORM_OPTIONS.find(item => item.label === '百度贴吧').value, 'baidu-tieba');
+    view.form.value.social_type = option.value;
+    view.form.value.keyword = '电饭煲';
+    view.selectedFieldKeys.value = ['keyword', 'recommendation'];
+    const words = ['电饭煲维修', '电饭煲做蛋糕教程'];
+    host.state.axiosHandler = async ({ data }) => {
+      assert.equal(data.social_type, 'baidu');
+      return { data: { sta: 0, data: { items: words.map(recommendation => ({ recommendation })) } } };
+    };
+    await view.submit();
+    const [table] = host.state.tables;
+    const column = table.fields.find(field => field.name === '推荐词');
+    assert.deepEqual(table.records.map(row => row.fields[column.id]), words);
+  } finally { await host.close(); }
+});
